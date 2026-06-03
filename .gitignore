@@ -1,0 +1,44 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.db
+*.log
+
+# Python Virtual Environment
+venv/
+.venv/
+env/
+ENV/
+pyvenv.cfg
+pip-selfcheck.json
+
+# Node dependencies and build files
+node_modules/
+/frontend/node_modules/
+/frontend/dist/
+/frontend/build/
+.eslintcache
+
+# Environment variables & secrets
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+*.env
+
+# IDEs and Editors
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp
+*.swo
+
+# OS generated files
+.DS_Store
+Thumbs.db
