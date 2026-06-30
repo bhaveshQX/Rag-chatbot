@@ -20,6 +20,11 @@ if config.config_file_name is not None:
 from app.core.config import settings
 from app.models.base import Base
 
+# Explicitly import all model modules so SQLAlchemy metadata is fully populated
+import app.models.document      # noqa: F401
+import app.models.chat          # noqa: F401
+import app.models.user          # noqa: F401  (User, AuditLog, AISettings)
+
 # add your model's MetaData object here
 # for 'autogenerate' support
 target_metadata = Base.metadata

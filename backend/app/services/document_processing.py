@@ -21,6 +21,12 @@ class DocumentProcessingService:
             try:
                 # 1. Parse document into sections
                 parsed_sections = DocumentParserService.parse_document(filename, file_content)
+
+                # Clear existing chunks and sections for this document (if any exist)
+                from sqlalchemy import delete
+                await db.execute(delete(Chunk).where(Chunk.document_id == document_id))
+                await db.execute(delete(Section).where(Section.document_id == document_id))
+                await db.flush()
                 
                 # 2. Chunk document (keeps track of sections)
                 chunk_results = HierarchicalChunkingService.chunk_document(parsed_sections)

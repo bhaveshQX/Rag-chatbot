@@ -8,12 +8,25 @@ from app.models.document import Document, Section, Chunk
 
 class DocumentRepository:
     @staticmethod
-    async def create(db: AsyncSession, filename: str, file_type: str, file_size: int, version: int = 1, parent_id: Optional[uuid.UUID] = None) -> Document:
+    async def create(
+        db: AsyncSession,
+        filename: str,
+        file_type: str,
+        file_size: int,
+        department: str = "Global",
+        parent_folder_id: Optional[uuid.UUID] = None,
+        uploaded_by: Optional[uuid.UUID] = None,
+        version: int = 1,
+        parent_id: Optional[uuid.UUID] = None
+    ) -> Document:
         doc = Document(
             filename=filename,
             file_type=file_type,
             file_size=file_size,
             status="processing",
+            department=department,
+            parent_folder_id=parent_folder_id,
+            uploaded_by=uploaded_by,
             version=version,
             parent_document_id=parent_id
         )
@@ -36,8 +49,11 @@ class DocumentRepository:
         return result.scalar_one_or_none()
 
     @staticmethod
-    async def list_all(db: AsyncSession) -> List[Document]:
-        stmt = select(Document).order_by(Document.created_at.desc())
+    async def list_all(db: AsyncSession, department: Optional[str] = None) -> List[Document]:
+        stmt = select(Document)
+        if department:
+            stmt = stmt.where(Document.department == department)
+        stmt = stmt.order_by(Document.created_at.desc())
         result = await db.execute(stmt)
         return list(result.scalars().all())
 

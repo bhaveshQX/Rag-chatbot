@@ -14,7 +14,7 @@ interface SearchResult {
   metadata_info: any;
 }
 
-export default function SemanticSearch() {
+export default function SemanticSearch({ token }: { token?: string }) {
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(5);
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -22,6 +22,7 @@ export default function SemanticSearch() {
   const [hasSearched, setHasSearched] = useState(false);
 
   const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+  const authHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,7 +32,9 @@ export default function SemanticSearch() {
     setHasSearched(true);
 
     try {
-      const res = await fetch(`${API_URL}/api/search/?q=${encodeURIComponent(query)}&limit=${limit}`);
+      const res = await fetch(`${API_URL}/api/search/?q=${encodeURIComponent(query)}&limit=${limit}`, {
+        headers: authHeaders,
+      });
       if (res.ok) {
         const data = await res.json();
         setResults(data);

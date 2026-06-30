@@ -1,19 +1,20 @@
 import uuid
-from typing import List, Dict, Any, Tuple
+from typing import List, Dict, Any, Tuple, Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
-from app.models.document import Chunk
+from app.models.document import Chunk, Document
 from app.models.chat import Message, MessageReference
 from app.services.embedding import get_embedding_service
-from app.services.llm import get_llm_service
+from app.services.llm import get_llm_service, get_llm_service_by_config
 
 class RAGService:
     @staticmethod
     async def retrieve_relevant_chunks(
         db: AsyncSession,
         query: str,
+        department: Optional[str] = "Global",
         limit: int = 5
     ) -> List[Tuple[Chunk, float]]:
         """Embeds the query and performs a similarity search in pgvector."""
@@ -21,16 +22,20 @@ class RAGService:
         query_embedding = await embed_service.embed_query(query)
         
         # Calculate cosine distance using pgvector operator
-        # Cosine distance ranges from 0 (identical) to 2 (opposite)
-        # Order by distance ascending (closer vectors first)
         distance_expr = Chunk.embedding.cosine_distance(query_embedding)
         
+        # Filter chunks by parent active documents only
         stmt = (
             select(Chunk, distance_expr.label("distance"))
+            .join(Document, Chunk.document_id == Document.id)
             .options(joinedload(Chunk.section), joinedload(Chunk.document))
-            .order_by("distance")
-            .limit(limit)
+            .where(Document.parent_document_id == None)  # active documents only
         )
+        
+        if department and department != "Global":
+            stmt = stmt.where(Document.department == department)
+            
+        stmt = stmt.order_by("distance").limit(limit)
         
         result = await db.execute(stmt)
         rows = result.all()
@@ -44,6 +49,7 @@ class RAGService:
         db: AsyncSession,
         conversation_id: uuid.UUID,
         query: str,
+        department: Optional[str] = "Global",
         limit: int = 4
     ) -> Message:
         """Runs the complete RAG loop:
@@ -76,7 +82,7 @@ class RAGService:
         await db.flush()
 
         # Retrieve relevant chunks
-        retrieved_items = await self.retrieve_relevant_chunks(db, query, limit=limit)
+        retrieved_items = await self.retrieve_relevant_chunks(db, query, department=department, limit=limit)
         
         # Construct the context block
         context_parts = []
@@ -97,11 +103,11 @@ class RAGService:
 
         # Build System Prompt
         system_prompt = (
-            "You are an advanced AI assistant powered by Groq's Llama 3.3 model. "
+            "You are a professional assistant operating under strict enterprise RAG guidelines.\n"
             "Your task is to answer the user's question accurately using only the provided document context. "
             "Follow these rules strictly:\n"
             "1. Answer based ONLY on the provided document contexts below. If the context does not contain the answer, "
-            "explicitly state that you cannot find the information in the uploaded documents.\n"
+            "explicitly state: \"No information found in the selected department documents.\"\n"
             "2. Do NOT extrapolate or use prior knowledge not found in the documents.\n"
             "3. Support every claim you make with a citation referencing its [Source ID: <uuid>]. "
             "Provide the source UUIDs inline at the end of the sentence or paragraph, e.g., 'The company reported a 10% growth [Source ID: d3b07384-d113-41c6-a51c-0c1f1074a3f4].'\n"
@@ -111,8 +117,22 @@ class RAGService:
 
         user_prompt = f"Question: {query}"
 
+        # Fetch dynamic settings from database for LLM config
+        from app.models.user import AISettings
+        settings_stmt = select(AISettings).order_by(AISettings.id.asc()).limit(1)
+        settings_res = await db.execute(settings_stmt)
+        ai_settings = settings_res.scalar_one_or_none()
+
+        if ai_settings:
+            llm_service = get_llm_service_by_config(
+                provider=ai_settings.provider,
+                api_key=ai_settings.api_key,
+                model=ai_settings.model
+            )
+        else:
+            llm_service = get_llm_service()
+
         # Generate answer
-        llm_service = get_llm_service()
         answer_text = await llm_service.generate_response(
             system_prompt=system_prompt,
             user_prompt=user_prompt,

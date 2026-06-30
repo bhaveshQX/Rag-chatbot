@@ -9,15 +9,23 @@ from app.models.document import Chunk
 
 class ChatRepository:
     @staticmethod
-    async def create_conversation(db: AsyncSession, title: str = "New Conversation") -> Conversation:
-        convo = Conversation(title=title)
+    async def create_conversation(
+        db: AsyncSession,
+        owner_id: Optional[uuid.UUID] = None,
+        title: str = "New Conversation"
+    ) -> Conversation:
+        convo = Conversation(title=title, owner_id=owner_id)
         db.add(convo)
         await db.commit()
         await db.refresh(convo)
         return convo
 
     @staticmethod
-    async def get_conversation(db: AsyncSession, convo_id: uuid.UUID) -> Optional[Conversation]:
+    async def get_conversation(
+        db: AsyncSession,
+        convo_id: uuid.UUID,
+        owner_id: Optional[uuid.UUID] = None
+    ) -> Optional[Conversation]:
         stmt = (
             select(Conversation)
             .options(
@@ -32,6 +40,8 @@ class ChatRepository:
             )
             .filter(Conversation.id == convo_id)
         )
+        if owner_id is not None:
+            stmt = stmt.filter(Conversation.owner_id == owner_id)
         result = await db.execute(stmt)
         convo = result.unique().scalar_one_or_none()
         
@@ -41,14 +51,24 @@ class ChatRepository:
         return convo
 
     @staticmethod
-    async def list_conversations(db: AsyncSession) -> List[Conversation]:
-        stmt = select(Conversation).order_by(Conversation.updated_at.desc())
+    async def list_conversations(db: AsyncSession, owner_id: uuid.UUID) -> List[Conversation]:
+        stmt = (
+            select(Conversation)
+            .where(Conversation.owner_id == owner_id)
+            .order_by(Conversation.updated_at.desc())
+        )
         result = await db.execute(stmt)
         return list(result.scalars().all())
 
     @staticmethod
-    async def delete_conversation(db: AsyncSession, convo_id: uuid.UUID) -> bool:
+    async def delete_conversation(
+        db: AsyncSession,
+        convo_id: uuid.UUID,
+        owner_id: Optional[uuid.UUID] = None
+    ) -> bool:
         stmt = delete(Conversation).where(Conversation.id == convo_id)
+        if owner_id is not None:
+            stmt = stmt.where(Conversation.owner_id == owner_id)
         result = await db.execute(stmt)
         await db.commit()
         return result.rowcount > 0

@@ -21,6 +21,13 @@ class Document(Base):
         ForeignKey("documents.id", ondelete="SET NULL"), nullable=True
     )
     metadata_info: Mapped[dict] = mapped_column(JSON, default=dict, name="metadata")
+    department: Mapped[str] = mapped_column(String(100), default="Global")
+    parent_folder_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("folders.id", ondelete="SET NULL"), nullable=True
+    )
+    uploaded_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -32,6 +39,12 @@ class Document(Base):
     )
     versions: Mapped[List["Document"]] = relationship(
         "Document", back_populates="parent_document"
+    )
+    folder: Mapped[Optional["Folder"]] = relationship(
+        "Folder", back_populates="documents"
+    )
+    uploader: Mapped[Optional["User"]] = relationship(
+        "User", back_populates="documents", foreign_keys=[uploaded_by]
     )
     sections: Mapped[List["Section"]] = relationship(
         "Section", back_populates="document", cascade="all, delete-orphan", passive_deletes=True

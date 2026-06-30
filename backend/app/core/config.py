@@ -14,18 +14,32 @@ class Settings(BaseSettings):
         validation_alias="DATABASE_URL"
     )
     
+    # JWT / Auth
+    JWT_SECRET_KEY: str = Field(
+        default="change-me-in-production-use-a-random-256bit-key",
+        validation_alias="JWT_SECRET_KEY"
+    )
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_HOURS: int = 24
+    
     # Embedding Configuration
     # Can be 'local' (SentenceTransformers) or 'openai' (OpenAI API)
     EMBEDDING_PROVIDER: str = "local"
     LOCAL_EMBEDDING_MODEL: str = "all-MiniLM-L6-v2"
     OPENAI_EMBEDDING_MODEL: str = "text-embedding-3-small"
     
-    # LLM Settings
+    # LLM Settings (env key fallbacks – DB settings take priority)
     GROQ_API_KEY: Optional[str] = None
     GROQ_MODEL: str = "llama-3.3-70b-versatile"
     
     OPENAI_API_KEY: Optional[str] = None
     OPENAI_CHAT_MODEL: str = "gpt-4o-mini"
+    
+    ANTHROPIC_API_KEY: Optional[str] = None
+    ANTHROPIC_MODEL: str = "claude-3-5-sonnet-latest"
+    
+    GEMINI_API_KEY: Optional[str] = None
+    GEMINI_MODEL: str = "gemini-1.5-flash"
     
     model_config = SettingsConfigDict(
         env_file=".env",

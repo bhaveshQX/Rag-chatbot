@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Send, MessageSquare, ChevronDown, ChevronUp, FileText, Compass, AlertCircle } from 'lucide-react';
+import { Send, MessageSquare, ChevronDown, ChevronUp, AlertCircle, Download, Plus, Trash2 } from 'lucide-react';
 
 interface Chunk {
   id: string;
@@ -32,12 +32,34 @@ interface Message {
   citations: Citation[];
 }
 
-interface ChatInterfaceProps {
-  activeConvoId: string | null;
-  onConversationCreated: (id: string) => void;
+interface Conversation {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
 }
 
-export default function ChatInterface({ activeConvoId, onConversationCreated }: ChatInterfaceProps) {
+interface ChatInterfaceProps {
+  activeConvoId: string | null;
+  conversations: Conversation[];
+  onConversationCreated: (id: string) => void;
+  onNewChat: () => void;
+  onSelectConversation: (id: string) => void;
+  onDeleteConversation: (e: React.MouseEvent, id: string) => void;
+  token: string;
+  department?: string;
+}
+
+export default function ChatInterface({
+  activeConvoId,
+  conversations,
+  onConversationCreated,
+  onNewChat,
+  onSelectConversation,
+  onDeleteConversation,
+  token,
+  department = 'Global'
+}: ChatInterfaceProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -45,6 +67,13 @@ export default function ChatInterface({ activeConvoId, onConversationCreated }: 
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+  const authHeaders = { Authorization: `Bearer ${token}` };
+
+  const handleExport = (format: string) => {
+    if (!activeConvoId) return;
+    const url = `${API_URL}/api/conversations/${activeConvoId}/export?format=${format}&department=${encodeURIComponent(department)}&token=${encodeURIComponent(token)}`;
+    window.open(url, '_blank');
+  };
 
   // Fetch messages when active conversation changes
   useEffect(() => {
@@ -63,7 +92,7 @@ export default function ChatInterface({ activeConvoId, onConversationCreated }: 
 
   const fetchMessages = async (convoId: string) => {
     try {
-      const res = await fetch(`${API_URL}/api/conversations/${convoId}`);
+      const res = await fetch(`${API_URL}/api/conversations/${convoId}`, { headers: authHeaders });
       if (res.ok) {
         const data = await res.json();
         setMessages(data.messages || []);
@@ -89,7 +118,7 @@ export default function ChatInterface({ activeConvoId, onConversationCreated }: 
       if (!convoId) {
         const createRes = await fetch(`${API_URL}/api/conversations/`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...authHeaders },
           body: JSON.stringify({ title: userQuery.substring(0, 30) + '...' }),
         });
 
@@ -113,10 +142,10 @@ export default function ChatInterface({ activeConvoId, onConversationCreated }: 
       };
       setMessages((prev) => [...prev, tempUserMsg]);
 
-      // 3. Send message to backend
-      const res = await fetch(`${API_URL}/api/conversations/${convoId}/messages`, {
+      // 3. Send message to backend with department scope
+      const res = await fetch(`${API_URL}/api/conversations/${convoId}/messages?department=${encodeURIComponent(department)}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({ content: userQuery }),
       });
 
@@ -183,8 +212,8 @@ export default function ChatInterface({ activeConvoId, onConversationCreated }: 
               const element = document.getElementById(`ref-drawer-${citationUuid}`);
               if (element) {
                 element.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                element.style.borderColor = 'var(--accent-blue)';
-                element.style.boxShadow = '0 0 10px rgba(59, 130, 246, 0.4)';
+                element.style.borderColor = 'var(--primary)';
+                element.style.boxShadow = '0 0 10px rgba(16, 185, 129, 0.4)';
                 setTimeout(() => {
                   element.style.borderColor = 'rgba(255,255,255,0.03)';
                   element.style.boxShadow = 'none';
@@ -282,20 +311,80 @@ export default function ChatInterface({ activeConvoId, onConversationCreated }: 
   };
 
   return (
-    <div className="chat-container">
-      {/* Messages Scroll Area */}
-      <div className="messages-scroll">
+    <div className="chatbot-layout">
+      <aside className="chatbot-sidebar">
+        <button className="new-chat-btn" onClick={onNewChat}>
+          <Plus size={15} /> New Chat
+        </button>
+
+        <div className="chat-sessions-history">
+          <span className="sec-label">Chat History</span>
+          <div className="history-list chat-history-list">
+            {conversations.length === 0 ? (
+              <div className="chat-history-empty">No chats yet.</div>
+            ) : (
+              conversations.map((convo) => (
+                <div
+                  key={convo.id}
+                  className={`history-item ${activeConvoId === convo.id ? 'active' : ''}`}
+                  onClick={() => onSelectConversation(convo.id)}
+                >
+                  <div className="history-details">
+                    <MessageSquare size={13} style={{ opacity: 0.5, flexShrink: 0 }} />
+                    <span className="history-title" title={convo.title}>{convo.title}</span>
+                  </div>
+                  <button
+                    className="delete-history-btn"
+                    onClick={(e) => onDeleteConversation(e, convo.id)}
+                    title="Delete chat"
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </aside>
+
+      <section className="chat-container">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '12px 20px', borderBottom: '1px solid var(--border-light)', background: 'rgba(255,255,255,0.01)', flexShrink: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <MessageSquare size={16} color="var(--accent-blue)" />
+            <span style={{ fontSize: '0.84rem', fontWeight: 600 }}>
+              {activeConvoId ? 'Active Chat Session' : 'AI Assistant Chat'}
+            </span>
+          </div>
+          {activeConvoId && (
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button className="btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.74rem', padding: '5px 10px', height: '28px' }}
+              onClick={() => handleExport('docx')}>
+              <Download size={12} /> DOCX
+            </button>
+            <button className="btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.74rem', padding: '5px 10px', height: '28px' }}
+              onClick={() => handleExport('pptx')}>
+              <Download size={12} /> Slides
+            </button>
+            <button className="btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.74rem', padding: '5px 10px', height: '28px' }}
+              onClick={() => handleExport('qualitrix')}>
+              <Download size={12} /> Brand Standard
+            </button>
+          </div>
+          )}
+        </div>
+        {/* Messages Scroll Area */}
+        <div className="messages-scroll">
         {messages.length === 0 && !isLoading ? (
           <div className="search-empty" style={{ margin: 'auto' }}>
             <div className="logo-icon" style={{ width: '60px', height: '60px', borderRadius: '14px', fontSize: '1.5rem', marginBottom: '16px' }}>
-              R
+              Q
             </div>
             <div>
-              <p style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: '1.4rem', color: 'var(--text-primary)' }}>
-                Production-Ready RAG Assistant
+              <p style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, fontSize: '1.4rem', color: 'var(--text-primary)' }}>
+                Qualitrix AI Knowledge Assistant
               </p>
-              <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', marginTop: '8px', maxWidth: '350px', lineHeight: 1.5 }}>
-                Upload files (.txt, .docx, .md, .pdf) to feed knowledge base, and ask questions. Llama 3.3 will synthesis answers citing specific pages and sections.
+              <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', marginTop: '8px', maxWidth: '380px', lineHeight: 1.5 }}>
+                Ask questions grounded in your company's verified documents. Answers are cited directly from indexed sources.
               </p>
             </div>
           </div>
@@ -306,7 +395,7 @@ export default function ChatInterface({ activeConvoId, onConversationCreated }: 
               className={`message-bubble ${msg.role === 'user' ? 'message-user' : 'message-assistant'
                 }`}
             >
-              <div className="msg-header">{msg.role === 'user' ? 'You' : 'Assistant (Llama 3.3)'}</div>
+              <div className="msg-header">{msg.role === 'user' ? 'You' : `Assistant · ${department === 'Global' ? 'All Departments' : department}`}</div>
 
               {/* Message Content Parser */}
               <MessageContent content={msg.content} citations={msg.citations} />
@@ -336,10 +425,10 @@ export default function ChatInterface({ activeConvoId, onConversationCreated }: 
         )}
 
         <div ref={messagesEndRef} />
-      </div>
+        </div>
 
-      {/* Input Prompt bar */}
-      <form onSubmit={handleSendMessage} className="chat-input-bar">
+        {/* Input Prompt bar */}
+        <form onSubmit={handleSendMessage} className="chat-input-bar">
         <textarea
           className="chat-input-field"
           placeholder="Ask a question about the uploaded documents... (Shift+Enter for newline)"
@@ -355,7 +444,8 @@ export default function ChatInterface({ activeConvoId, onConversationCreated }: 
         <button type="submit" className="send-msg-btn" disabled={!inputValue.trim() || isLoading}>
           <Send size={18} />
         </button>
-      </form>
+        </form>
+      </section>
     </div>
   );
 }

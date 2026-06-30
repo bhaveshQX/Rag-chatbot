@@ -30,6 +30,9 @@ class DocumentResponse(DocumentBase):
     status: str
     version: int
     parent_document_id: Optional[UUID] = None
+    department: str
+    parent_folder_id: Optional[UUID] = None
+    uploaded_by: Optional[UUID] = None
     metadata_info: Dict[str, Any]
     created_at: datetime
     updated_at: datetime
